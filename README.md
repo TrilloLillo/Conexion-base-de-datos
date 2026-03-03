@@ -1,74 +1,78 @@
-# 🛠️ E1-M7 Ejercicio
-## Configuración de la Conexión a la Base de Datos 🐘
+# 🛠️ E2-M7 Ejercicio
+## Lectura de Datos y Consultas Seguras 🛡️
 
-### Objetivo: Aprender el proceso fundamental para conectar una aplicación Node.js a una base de datos PostgreSQL. Utilizarás el paquete pg, la librería estándar para esta tarea, y configurarás un "pool" de conexiones, que es la práctica recomendada para gestionar las conexiones de manera eficiente y robusta.
+### Objetivo: Aprender a ejecutar consultas SELECT para leer datos desde una base de datos PostgreSQL utilizando Node.js. El ejercicio se centrará en dos casos de uso comunes: obtener múltiples registros y buscar un registro específico de forma segura, introduciendo el concepto de consultas parametrizadas para prevenir ataques de inyección SQL.
 
-Prerrequisitos: Para completar este ejercicio, necesitas tener acceso a una base de datos PostgreSQL. Puede ser una instancia local en tu computadora (usando Docker, por ejemplo) o una base de datos remota. Debes tener a mano los siguientes datos de conexión:
+## Prerrequisitos:
 
-    Usuario (user)
+    Tener la conexión a tu base de datos configurada como en el ejercicio anterior.
 
-    Host (host)
+    Necesitas una tabla usuarios con algunos datos. Conéctate a tu base de datos usando una herramienta como DBeaver, pgAdmin, o psql y ejecuta las siguientes sentencias SQL para crear y poblar la tabla:
 
-    Nombre de la base de datos (database)
+    -- Crear la tabla de usuarios
+    CREATE TABLE usuarios (
+        id SERIAL PRIMARY KEY,
+        nombre VARCHAR(100),
+        email VARCHAR(100) UNIQUE NOT NULL
+    );
 
-    Contraseña (password)
+    -- Insertar algunos datos de ejemplo
+    INSERT INTO usuarios (nombre, email) VALUES
+    ('Ana García', 'ana.garcia@example.com'),
+    ('Luis Fernández', 'luis.fernandez@example.com'),
+    ('Sofía Martínez', 'sofia.martinez@example.com');
 
-    Puerto (port, por defecto es 5432)
+     
 
 ## Instrucciones:
 
-### Paso 1: Instalación del Paquete
+Parte 1: Obtener Todos los Usuarios
 
-    Abre la terminal en la carpeta de tu proyecto.
+En esta parte, ejecutarás una consulta simple para traer todos los registros de tu nueva tabla.
 
-    Instala el paquete pg a través de NPM:
+    Configuración: En un nuevo archivo (ej: app.js), importa el pool de conexiones que configuraste en el ejercicio anterior.
 
-    npm install pg
+    Crear una Función Asíncrona: Define una función async llamada obtenerUsuarios.
 
-     
+    Ejecutar la Consulta: Dentro de un bloque try...catch, utiliza el método pool.query() para ejecutar la consulta. La promesa devolverá un objeto con los resultados.
 
-### Paso 2: Creación del Script de Conexión
-
-    Crea un nuevo archivo en tu proyecto. Un buen nombre sería db-connect.js o simplemente db.js.
-
-    Dentro de este archivo, importa la clase Pool desde la librería pg:
-
-    const { Pool } = require('pg');
+    const resultado = await pool.query('SELECT * FROM usuarios');
 
      
 
-### Paso 3: Configuración del Pool de Conexiones
+    Mostrar los Resultados: Los datos que buscas se encuentran en la propiedad rows del objeto resultado. Imprime resultado.rows en la consola.
 
-Un "pool" gestiona un conjunto de conexiones abiertas a la base de datos, permitiendo que tu aplicación las reutilice en lugar de abrir y cerrar una nueva conexión para cada consulta.
+    Manejar Errores: En el bloque catch, captura cualquier posible error y muéstralo en la consola.
 
-    Crea un objeto de configuración con tus credenciales de la base de datos.
+    Llama a tu función obtenerUsuarios() para ejecutarla.
 
-    Crea una nueva instancia de Pool, pasándole tu objeto de configuración.
+Parte 2: Búsqueda Segura de un Usuario por Email
 
-### Paso 4: Verificación de la Conexión con Async/Await
+Buscar usando datos que provienen de un usuario (como un email) requiere una atención especial para evitar vulnerabilidades de seguridad.
 
-Para confirmar que tu configuración es correcta, intentarás obtener un "cliente" del pool.
+    El Riesgo: Inyección SQL. Si construyeras una consulta concatenando strings ('SELECT * FROM usuarios WHERE email = ' + emailDelUsuario), un atacante podría ingresar un texto malicioso que altere la consulta, permitiéndole robar o borrar datos. Nunca hagas esto.
 
-    Crea una función asíncrona (ej: verificarConexion).
+    La Solución: Consultas Parametrizadas. La forma correcta es pasar la consulta y los valores por separado. El driver pg se encarga de combinarlos de forma segura.
 
-    Dentro de esta función, utiliza un bloque try...catch para manejar el resultado de la conexión.
+    Crear una Función de Búsqueda: Define una nueva función async llamada obtenerUsuarioPorEmail que acepte email como parámetro.
 
-        Bloque try: Usa await pool.connect() para intentar establecer una conexión. Si la promesa se resuelve, significa que la conexión fue exitosa. Imprime un mensaje de éxito en la consola.
+    Definir la Consulta y los Valores:
 
-        Bloque catch: Si la promesa es rechazada (por credenciales incorrectas, base de datos no disponible, etc.), el error será capturado. Imprime un mensaje de error claro en la consola junto con el objeto de error (err).
+        La consulta SQL debe usar un marcador de posición, como $1, en lugar del valor directo.
 
-        Importante: La llamada a pool.connect() reserva un cliente del pool. En una aplicación real, siempre debes liberarlo con client.release() cuando termines de usarlo. Para esta simple prueba, nos enfocaremos solo en el éxito o fracaso de la conexión inicial.
+        Los valores que reemplazarán a los marcadores de posición se pasan en un array.
 
-    Llama a tu función asíncrona para que se ejecute.
+        const consulta = 'SELECT * FROM usuarios WHERE email = $1';
+        const valores = [email];
 
-### Paso 5: Ejecución del Script
+         
 
-    Guarda tu archivo db-connect.js.
+    Ejecutar la Consulta Segura: Llama a pool.query() pasándole tanto la consulta como el array de valores.
 
-    Ejecútalo desde la terminal:
-
-    node db-connect.js
+    const resultado = await pool.query(consulta, valores);
 
      
 
-    Observa el resultado en la consola. Deberías ver tu mensaje de "Conexión exitosa" o un mensaje de error detallado que te ayudará a depurar cualquier problema con tu configuración.
+    Mostrar el Resultado: Imprime resultado.rows en la consola. Si se encontró un usuario, el array contendrá un solo objeto. Si no, estará vacío.
+
+    Prueba la Función: Llama a obtenerUsuarioPorEmail() con un email que exista en tu tabla y luego con uno que no exista para ver ambos resultados.
