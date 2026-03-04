@@ -1,98 +1,49 @@
-# 🛠️E3-M7 Ejercicio
-## Gestor de Tareas CRUD 🛠️
+Instrucciones:
 
-### Objetivo: Desarrollar un conjunto de funciones para manipular registros en una base de datos. Implementarás las operaciones de Crear (INSERT), Actualizar (UPDATE) y Borrar (DELETE), utilizando consultas parametrizadas para garantizar la seguridad y manejando la respuesta de la base de datos para confirmar que las operaciones fueron exitosas.
+Crearás una única función asíncrona que encapsule toda la lógica de la transferencia. Dentro de esta función, obtendrás un cliente del pool y lo usarás para todas las operaciones de la transacción.
 
-## Prerrequisitos:
+    Define la Función Principal:
 
-    Tener tu conexión a la base de datos configurada (pool).
+        Crea una función async llamada realizarTransferencia que acepte tres parámetros: cuentaOrigenId, cuentaDestinoId y monto.
 
-    Necesitas una tabla tareas. Conéctate a tu base de datos y ejecuta la siguiente sentencia SQL para crearla:
+    Obtén un Cliente del Pool:
 
-    -- Crear la tabla de tareas
-    CREATE TABLE tareas (
-        id SERIAL PRIMARY KEY,
-        titulo VARCHAR(255) NOT NULL,
-        descripcion TEXT,
-        completada BOOLEAN DEFAULT FALSE
-    );
+        La primera acción dentro de un bloque try...catch...finally debe ser obtener un cliente del pool: const client = await pool.connect();. Todas las operaciones siguientes (BEGIN, UPDATE, COMMIT, ROLLBACK) deben ejecutarse sobre este client, no sobre el pool.
 
-    -- Insertar una tarea inicial de ejemplo
-    INSERT INTO tareas (titulo, descripcion) VALUES
-    ('Aprender Node.js', 'Completar los ejercicios de la guía.');
+    Inicia la Transacción:
 
-     
+        Dentro del bloque try, la primera consulta que debes ejecutar es await client.query('BEGIN');. Esto le indica a la base de datos que las siguientes operaciones forman parte de un bloque atómico.
 
-## Instrucciones:
+    Ejecuta las Operaciones de la Transferencia:
 
-Crea un archivo (app.js o tareas-db.js) que contenga tu pool de conexión y las tres funciones asíncronas que se describen a continuación.
+        Resta el saldo de la cuenta de origen. Escribe una consulta UPDATE parametrizada para restar el monto del saldo de la cuentaOrigenId.
 
-1. Función insertarTarea
+        Suma el saldo a la cuenta de destino. Escribe una segunda consulta UPDATE parametrizada para sumar el monto al saldo de la cuentaDestinoId.
 
-Esta función recibirá los datos de una nueva tarea y la agregará a la tabla.
+        Simulación de Error (Opcional pero recomendado): Para probar el ROLLBACK, puedes introducir un error a propósito entre las dos actualizaciones, como intentar ejecutar una consulta SQL inválida.
 
-    Define la función: Crea una función async llamada insertarTarea que acepte dos parámetros: titulo y descripcion.
+    Confirma la Transacción:
 
-    Consulta SQL: Escribe la sentencia INSERT INTO utilizando marcadores de posición ($1, $2) para los valores.
+        Si ambas actualizaciones se ejecutan sin errores, la última consulta dentro del try debe ser await client.query('COMMIT');. Esto guarda permanentemente todos los cambios realizados desde el BEGIN.
 
-    const consulta = 'INSERT INTO tareas (titulo, descripcion) VALUES ($1, $2)';
-    const valores = [titulo, descripcion];
+        Imprime un mensaje de éxito en la consola.
 
-     
+    Maneja los Errores con ROLLBACK:
 
-    Ejecuta y verifica: Dentro de un bloque try...catch, ejecuta la consulta con pool.query().
+        En el bloque catch, si cualquier promesa dentro del try es rechazada, la ejecución saltará aquí.
 
-        La respuesta de una inserción exitosa contiene la propiedad rowCount, que indica cuántas filas fueron afectadas (debería ser 1).
+        Lo primero que debes hacer es revertir la transacción con await client.query('ROLLBACK');. Esto deshará todos los cambios realizados desde el BEGIN, asegurando que la base de datos vuelva a su estado original.
 
-        Imprime un mensaje en la consola confirmando la creación, por ejemplo: Tarea "${titulo}" insertada con éxito. Filas afectadas: ${resultado.rowCount}.
+        Imprime un mensaje de error en la consola, indicando que la transacción fue revertida.
 
-2. Función actualizarTarea
+    Libera al Cliente:
 
-Esta función modificará una tarea existente, identificada por su id.
+        En el bloque finally, que se ejecuta siempre (haya éxito o error), es crucial liberar el cliente para que pueda ser reutilizado por otras partes de tu aplicación: client.release();.
 
-    Define la función: Crea una función async llamada actualizarTarea que acepte tres parámetros: id, nuevoTitulo y nuevaDescripcion.
+Ejecución y Pruebas:
 
-    Consulta SQL: Escribe la sentencia UPDATE utilizando marcadores de posición.
+Llama a tu función realizarTransferencia con los IDs de las cuentas y un monto. Prueba varios escenarios:
 
-    const consulta = 'UPDATE tareas SET titulo = $1, descripcion = $2 WHERE id = $3';
-    const valores = [nuevoTitulo, nuevaDescripcion, id];
+    Transferencia exitosa: realizarTransferencia(1, 2, 100.00);
 
-     
-
-    Ejecuta y verifica: Llama a pool.query() dentro de un try...catch.
-
-        Usa resultado.rowCount para verificar si se actualizó alguna fila. Si el id no existe, rowCount será 0.
-
-        Muestra un mensaje indicando el resultado, por ejemplo: Tarea con ID ${id} actualizada. Filas afectadas: ${resultado.rowCount}.
-
-3. Función eliminarTarea
-
-Esta función eliminará una tarea de la base de datos, identificada por su id.
-
-    Define la función: Crea una función async llamada eliminarTarea que acepte un parámetro: id.
-
-    Consulta SQL: Escribe la sentencia DELETE FROM utilizando un marcador de posición para el id.
-
-    const consulta = 'DELETE FROM tareas WHERE id = $1';
-    const valores = [id];
-
-     
-
-    Ejecuta y verifica: Llama a pool.query() dentro de un try...catch.
-
-        Nuevamente, comprueba el valor de resultado.rowCount para saber si la eliminación fue exitosa.
-
-        Imprime un mensaje en la consola, como: Tarea con ID ${id} eliminada. Filas afectadas: ${resultado.rowCount}.
-
-## Ejecución de las Funciones:
-
-Para probar tu trabajo, llama a estas funciones desde tu script. Puedes crear una función async principal para orquestar las llamadas y ver el resultado en orden.
-
-// Ejemplo de cómo orquestar las llamadas para probar
-async function main() {
-    await insertarTarea('Nueva Tarea', 'Descripción de la nueva tarea.');
-    await actualizarTarea(1, 'Aprender PostgreSQL', 'Completar todos los ejercicios de la guía de base de datos.');
-    await eliminarTarea(2); // Asumiendo que insertaste una tarea que ahora tiene el id 2
-}
-
-main();
+    Transferencia con error (saldo insuficiente): La restricción CHECK (saldo >= 0) en la tabla hará que el UPDATE falle si intentas restar más dinero del que hay. La transacción debería revertirse automáticamente. realizarTransferencia(2, 1, 600.00);

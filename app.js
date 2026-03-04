@@ -94,13 +94,36 @@ async function eliminarTarea(id) {
   }
 }
 
-// Llamada de ejemplo
-async function main() {
-    await insertarTarea('Nueva Tarea', 'Descripción de la nueva tarea.');
-    await actualizarTarea(1, 'Aprender PostgreSQL', 'Completar todos los ejercicios de la guía de base de datos.');
-    await eliminarTarea(2); 
+// Nota: no ejecutar main() automáticamente aquí — mantener la ejecución sólo cuando se invoque directamente
+module.exports = { obtenerUsuarios, obtenerUsuarioPorEmail, insertarTarea, actualizarTarea, eliminarTarea };
+
+async function realizarTransferencia(cuentaOrigenId, cuentaDestinoId, monto) {
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+
+    // Resta el saldo de la cuenta origen
+    const restaConsulta = 'UPDATE cuentas SET saldo = saldo - $1 WHERE id = $2';
+    await client.query(restaConsulta, [monto, cuentaOrigenId]);
+
+    // Suma el saldo a la cuenta destino
+    const sumaConsulta = 'UPDATE cuentas SET saldo = saldo + $1 WHERE id = $2';
+    await client.query(sumaConsulta, [monto, cuentaDestinoId]);
+
+    await client.query('COMMIT');
+    console.log(`Transferencia de ${monto} de cuenta ${cuentaOrigenId} a ${cuentaDestinoId} completada.`);
+  } catch (error) {
+    try {
+      if (client) await client.query('ROLLBACK');
+    } catch (rbErr) {
+      // ignorar error de rollback
+    }
+    console.error('Error en la transferencia. Se realizó ROLLBACK:', error && error.message ? error.message : error);
+    throw error;
+  } finally {
+    if (client) client.release();
+  }
 }
 
-main();
-
-module.exports = { obtenerUsuarios, obtenerUsuarioPorEmail, insertarTarea, actualizarTarea, eliminarTarea };
+module.exports.realizarTransferencia = realizarTransferencia;
